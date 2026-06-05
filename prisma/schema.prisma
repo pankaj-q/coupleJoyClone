@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CoupleStatus {
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum PostType {
+  PHOTO
+  TEXT
+  IDEA
+  MEMORY
+  MILESTONE
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VOICE
+  SYSTEM
+}
+
+enum EventType {
+  ANNIVERSARY
+  BIRTHDAY
+  FIRST_DATE
+  CUSTOM
+}
+
+enum QuestionCategory {
+  ROMANCE
+  FUN
+  DEEP
+  FUTURE
+  GRATITUDE
+}
+
+enum QuestionSource {
+  SYSTEM
+  PARTNER
+}
+
+enum IdeaCategory {
+  DATE_NIGHT
+  VALENTINE
+  RANDOM_ACT
+  EMOJI_GAME
+  QUESTION_GAME
+  PHOTO_CHALLENGE
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  SPICY
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  avatar       String?
+  dateOfBirth  DateTime?
+  timezone     String    @default("UTC")
+  pushToken    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  coupleAs1       Couple?         @relation("Partner1")
+  coupleAs2       Couple?         @relation("Partner2")
+  posts           Post[]
+  messages        Message[]
+  answers         DailyAnswer[]
+  postReactions   PostReaction[]
+  postComments    PostComment[]
+
+  @@map("users")
+}
+
+model Couple {
+  id                String        @id @default(cuid())
+  partner1Id        String        @unique
+  partner2Id        String        @unique
+  relationshipStart DateTime      @default(now())
+  nickname          String?
+  status            CoupleStatus  @default(ACTIVE)
+  inviteCode        String        @unique
+  createdAt         DateTime      @default(now())
+
+  partner1        User            @relation("Partner1", fields: [partner1Id], references: [id])
+  partner2        User            @relation("Partner2", fields: [partner2Id], references: [id])
+  events          Event[]
+  posts           Post[]
+  messages        Message[]
+  dailyQuestions  DailyQuestion[]
+  memories        Memory[]
+  widgetData      WidgetData?
+
+  @@map("couples")
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  coupleId  String
+  authorId  String
+  type      PostType @default(TEXT)
+  content   String?
+  imageUrls String[]
+  ideaId    String?
+  emoji     String?
+  createdAt DateTime @default(now())
+
+  couple    Couple          @relation(fields: [coupleId], references: [id])
+  author    User            @relation(fields: [authorId], references: [id])
+  reactions PostReaction[]
+  comments  PostComment[]
+
+  @@index([coupleId, createdAt])
+  @@map("posts")
+}
+
+model PostReaction {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([postId, userId, emoji])
+  @@map("post_reactions")
+}
+
+model PostComment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id])
+
+  @@map("post_comments")
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  coupleId  String
+  senderId  String
+  type      MessageType @default(TEXT)
+  content   String?
+  imageUrl  String?
+  replyToId String?
+  readAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  couple Couple @relation(fields: [coupleId], references: [id])
+  sender User   @relation(fields: [senderId], references: [id])
+
+  @@index([coupleId, createdAt])
+  @@map("messages")
+}
+
+model Event {
+  id           String    @id @default(cuid())
+  coupleId     String
+  title        String
+  date         DateTime
+  type         EventType @default(CUSTOM)
+  reminderDays Int[]     @default([7, 1])
+  emoji        String?
+  note         String?
+  createdAt    DateTime  @default(now())
+
+  couple Couple @relation(fields: [coupleId], references: [id])
+
+  @@index([coupleId, date])
+  @@map("events")
+}
+
+model DailyQuestion {
+  id        String           @id @default(cuid())
+  coupleId  String
+  question  String
+  category  QuestionCategory @default(ROMANCE)
+  date      DateTime
+  createdBy QuestionSource   @default(SYSTEM)
+  createdAt DateTime         @default(now())
+
+  couple  Couple        @relation(fields: [coupleId], references: [id])
+  answers DailyAnswer[]
+
+  @@unique([coupleId, date])
+  @@map("daily_questions")
+}
+
+model DailyAnswer {
+  id         String   @id @default(cuid())
+  questionId String
+  userId     String
+  answer     String
+  emoji      String?
+  createdAt  DateTime @default(now())
+
+  question DailyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User          @relation(fields: [userId], references: [id])
+
+  @@unique([questionId, userId])
+  @@map("daily_answers")
+}
+
+model Idea {
+  id          String        @id @default(cuid())
+  category    IdeaCategory
+  title       String
+  description String
+  imageUrl    String?
+  emojis      String[]
+  steps       String[]
+  difficulty  Difficulty    @default(EASY)
+  duration    String?
+  season      String?
+  createdAt   DateTime      @default(now())
+
+  @@map("ideas")
+}
+
+model Memory {
+  id          String   @id @default(cuid())
+  coupleId    String
+  postId      String?
+  title       String
+  description String?
+  date        DateTime
+  imageUrl    String?
+  emoji       String?
+  createdAt   DateTime @default(now())
+
+  couple Couple @relation(fields: [coupleId], references: [id])
+  post   Post?  @relation(fields: [postId], references: [id], onDelete: SetNull)
+
+  @@index([coupleId, date])
+  @@map("memories")
+}
+
+model WidgetData {
+  id           String   @id @default(cuid())
+  coupleId     String   @unique
+  daysTogether Int      @default(0)
+  nextEvent    Json?
+  distance     Json?
+  memoryOfDay  Json?
+  questionOfDay Json?
+  updatedAt    DateTime @updatedAt
+
+  couple Couple @relation(fields: [coupleId], references: [id])
+
+  @@map("widget_data")
+}
